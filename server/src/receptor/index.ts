@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { ColaDeCorreos } from "../cola/colaDeCorreos.js";
 import { Alias } from "./alias.js";
 import { leerConfiguracionDelReceptor } from "./configuracion.js";
+import { OrigenGoogle } from "./origenGoogle.js";
 import { crearReceptor } from "./receptor.js";
 
 // Medido con el peor mensaje (todo líneas con punto): 3 MB y 2 a la vez llegan a ~125 MB de memoria con
@@ -19,10 +20,14 @@ try {
   const cola = new ColaDeCorreos(c.carpetaDeCola, LIMITES_DE_COLA);
   await cola.preparar();
   const tls = c.certificado && { key: await readFile(c.certificado.key), cert: await readFile(c.certificado.cert) };
+  const origen = c.soloGoogle ? new OrigenGoogle(undefined, undefined, registrar) : undefined;
+  // con los rangos cargados antes de escuchar, los ajenos se rechazan desde la primera conexión
+  await origen?.permite("127.0.0.1").catch(() => {});
   const receptor = crearReceptor({
     cola,
     alias: new Alias(c.archivoDeAlias),
     nombre: c.nombre,
+    ...(origen && { origen }),
     maxBytes: MAX_BYTES_POR_CORREO,
     // las conexiones cuestan poco; la memoria la acotan los mensajes a la vez
     maxConexiones: 50,
@@ -40,7 +45,7 @@ try {
     receptor.server.once("error", fallo);
     receptor.listen(c.puerto, "0.0.0.0", listo);
   });
-  registrar(`escuchando en ${c.puerto}${tls ? " con STARTTLS" : ""}`);
+  registrar(`escuchando en ${c.puerto}${tls ? " con STARTTLS" : ""}${c.soloGoogle ? "" : " ACEPTANDO CUALQUIER ORIGEN"}`);
 
   const apagar = (): void => {
     setTimeout(() => process.exit(0), PLAZO_DE_APAGADO_MS).unref();

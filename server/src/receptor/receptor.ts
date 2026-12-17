@@ -3,10 +3,17 @@ import { SMTPServer, type SMTPServerDataStream, type SMTPServerSession } from "s
 import { ColaLlena, CorreoMuyGrande, type ColaDeCorreos } from "../cola/colaDeCorreos.js";
 import { Acumulador } from "./acumulador.js";
 import type { Alias } from "./alias.js";
+import { registroAcotado } from "./registroAcotado.js";
 
 export interface OpcionesDelReceptor {
   readonly cola: Pick<ColaDeCorreos, "guardar">;
   readonly alias: Alias;
+  /** Desde qué direcciones se acepta correo; sin esto, desde cualquiera (desarrollo). */
+  readonly origen?: {
+    permite(ip: string): Promise<boolean>;
+    /** La respuesta inmediata, si ya se sabe. */
+    conocido?(ip: string): boolean | undefined;
+  };
   /** Con qué nombre saluda. */
   readonly nombre: string;
   readonly maxBytes: number;
@@ -42,6 +49,9 @@ export function crearReceptor(o: OpcionesDelReceptor): SMTPServer {
   const recibiendoPorIp = new Map<string, number>();
   const erradas = new WeakMap<SMTPServerSession, number>();
   let cortar = (_sesion: SMTPServerSession): void => {};
+  const rechazosDeOrigen = registroAcotado(o.registrar);
+  // aparte: el barrido de desconocidos no puede tapar un problema con los rangos
+  const fallosDeOrigen = registroAcotado(o.registrar);
   const servidor = new SMTPServer({
     name: o.nombre,
     banner: "",
@@ -55,6 +65,34 @@ export function crearReceptor(o: OpcionesDelReceptor): SMTPServer {
     logger: false,
     // no se mandan avisos de entrega, así que no se anuncian
     hideDSN: true,
+
+    // lo que no se pudo decidir al aceptar el socket (primer arranque) se decide acá, antes de cualquier comando
+    onConnect(sesion, responder) {
+      if (!o.origen) {
+        responder();
+        return;
+      }
+      // 4xx y no 5xx: si los rangos cambiaron o no se conocen, quien envía reintenta y no se pierde
+      const rechazar = () => {
+        responder(respuesta(421, "origen no reconocido, reintentar más tarde"));
+        // sin esperar a que el otro lado cierre: hasta entonces ocuparía un lugar
+        setImmediate(() => cortar(sesion));
+      };
+      o.origen.permite(sesion.remoteAddress).then(
+        (permitido) => {
+          if (permitido) {
+            responder();
+            return;
+          }
+          rechazosDeOrigen(`origen no reconocido: ${sesion.remoteAddress}`);
+          rechazar();
+        },
+        (error: unknown) => {
+          fallosDeOrigen(`origen sin comprobar: ${error instanceof Error ? error.name : "error"}`);
+          rechazar();
+        },
+      );
+    },
 
     onRcptTo(destino, sesion, responder) {
       const direccion = destino.address.toLowerCase();
@@ -114,7 +152,7 @@ export function crearReceptor(o: OpcionesDelReceptor): SMTPServer {
     },
   });
 
-  cortar = limitarConexiones(servidor, o);
+  cortar = limitarConexiones(servidor, o, (ip) => rechazosDeOrigen(`origen no reconocido: ${ip}`));
   // un error de protocolo o de red de un cliente no puede tirar el proceso
   // con el código y la dirección se puede diagnosticar; el mensaje no, porque puede traer texto del cliente
   servidor.on("error", (error: Error & { code?: string; remote?: string }) => o.registrar(`conexión: ${error.code ?? error.name} ${error.remote ?? ""}`.trim()));
@@ -152,7 +190,7 @@ async function recibir(o: OpcionesDelReceptor, flujo: SMTPServerDataStream, sesi
  * Topes a nivel de socket: valen desde antes del saludo y aunque el cliente no hable SMTP.
  * Devuelve cómo cortar la conexión de una sesión.
  */
-function limitarConexiones(servidor: SMTPServer, o: OpcionesDelReceptor): (sesion: SMTPServerSession) => void {
+function limitarConexiones(servidor: SMTPServer, o: OpcionesDelReceptor, ajeno: (ip: string) => void): (sesion: SMTPServerSession) => void {
   // nada depende del "close" del socket: al pasar a TLS la librería quita todos sus oyentes
   const abiertas = new Map<Socket, { readonly ip: string; readonly puerto: number; readonly hasta: number }>();
   const soltarCerradas = (): void => {
@@ -169,6 +207,12 @@ function limitarConexiones(servidor: SMTPServer, o: OpcionesDelReceptor): (sesio
   servidor.server.prependListener("connection", (socket: Socket) => {
     const ip = socket.remoteAddress ?? "";
     socket.on("error", () => {});
+    // quien se sabe ajeno no llega a ocupar un lugar: se lo despide antes de contarlo
+    if (o.origen?.conocido?.(ip) === false) {
+      ajeno(ip);
+      socket.end("421 origen no reconocido, reintentar más tarde\r\n", () => socket.destroy());
+      return;
+    }
     soltarCerradas();
     let deEsaIp = 0;
     for (const datos of abiertas.values()) if (datos.ip === ip) deEsaIp++;

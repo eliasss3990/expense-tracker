@@ -5,7 +5,7 @@ const MINIMO = { COLA_DIR: "/cola", ALIAS_FILE: "/alias", SMTP_NOMBRE: "gastos.t
 
 describe("leerConfiguracionDelReceptor", () => {
   it("usa el puerto por defecto y sin certificado", () => {
-    expect(leerConfiguracionDelReceptor(MINIMO)).toEqual({ puerto: 2525, carpetaDeCola: "/cola", archivoDeAlias: "/alias", nombre: "gastos.test" });
+    expect(leerConfiguracionDelReceptor(MINIMO)).toEqual({ puerto: 2525, carpetaDeCola: "/cola", archivoDeAlias: "/alias", nombre: "gastos.test", soloGoogle: true });
   });
 
   it.each(["COLA_DIR", "ALIAS_FILE", "SMTP_NOMBRE"])("exige %s", (nombre) => {
@@ -19,5 +19,13 @@ describe("leerConfiguracionDelReceptor", () => {
   it("exige la clave y el certificado juntos", () => {
     expect(() => leerConfiguracionDelReceptor({ ...MINIMO, TLS_KEY_FILE: "/k" })).toThrow(/juntos/);
     expect(leerConfiguracionDelReceptor({ ...MINIMO, TLS_KEY_FILE: "/k", TLS_CERT_FILE: "/c" }).certificado).toEqual({ key: "/k", cert: "/c" });
+  });
+
+  it("solo deja de exigir Google si se pide con todas las letras", () => {
+    expect(leerConfiguracionDelReceptor({ ...MINIMO, SMTP_ORIGEN: "cualquiera" }).soloGoogle).toBe(false);
+    expect(leerConfiguracionDelReceptor({ ...MINIMO, SMTP_ORIGEN: "google" }).soloGoogle).toBe(true);
+    for (const raro of ["cualquiera ,", "Cualquiera", "todos", "no", "false"]) {
+      expect(() => leerConfiguracionDelReceptor({ ...MINIMO, SMTP_ORIGEN: raro }), raro).toThrow(/SMTP_ORIGEN/);
+    }
   });
 });
