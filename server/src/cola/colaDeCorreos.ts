@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { mkdir, open, readdir, rename, rm, lstat, type FileHandle } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { leerHasta } from "../archivos/leerHasta.js";
 
 export interface Sobre {
   readonly de: string;
@@ -48,7 +49,6 @@ const MAX_RECIBIDO = 999_999_999_999_999;
 const NO_ES_UN_CORREO = new Set(["ELOOP", "ENXIO", "ENODEV"]);
 /** Tope fijo de lectura: el del receptor puede bajar o diferir, y lo ya aceptado se tiene que poder leer. */
 const MAX_BYTES_ADMISIBLES = 30 * 1024 * 1024;
-const BLOQUE_DE_LECTURA = 64 * 1024;
 
 /**
  * Cola en disco entre el receptor y el servidor. Un correo está entero o no está:
@@ -119,6 +119,7 @@ export class ColaDeCorreos {
     try {
       if (!(await archivo.stat()).isFile()) throw new CorreoIlegible("no es un archivo");
       const todo = await leerHasta(archivo, MAX_BYTES_ADMISIBLES + MAX_BYTES_DEL_SOBRE);
+      if (todo === undefined) throw new CorreoIlegible("es más grande que lo permitido");
       const fin = todo.indexOf(0x0a);
       if (fin < 0 || fin >= MAX_BYTES_DEL_SOBRE) throw new CorreoIlegible("no tiene sobre");
       const contenido = todo.subarray(fin + 1);
@@ -212,20 +213,6 @@ async function forzarCarpeta(ruta: string): Promise<void> {
   } finally {
     await carpeta.close();
   }
-}
-
-/** Lee el archivo sin pasar nunca del tope, aunque crezca mientras se lee. */
-async function leerHasta(archivo: FileHandle, tope: number): Promise<Buffer> {
-  const bloques: Buffer[] = [];
-  let leidos = 0;
-  while (leidos <= tope) {
-    const bloque = Buffer.alloc(Math.min(BLOQUE_DE_LECTURA, tope + 1 - leidos));
-    const { bytesRead } = await archivo.read(bloque, 0, bloque.length, leidos);
-    if (bytesRead === 0) return Buffer.concat(bloques);
-    bloques.push(bloque.subarray(0, bytesRead));
-    leidos += bytesRead;
-  }
-  throw new CorreoIlegible("es más grande que lo permitido");
 }
 
 function siNoExiste(error: NodeJS.ErrnoException): undefined {
