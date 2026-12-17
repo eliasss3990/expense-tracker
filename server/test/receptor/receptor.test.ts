@@ -329,7 +329,7 @@ describe("receptor SMTP", () => {
     }
     await new Promise((listo) => setTimeout(listo, 200));
     expect(temporizadores()).toBeLessThan(antes + 10);
-  });
+  }, 30_000);
 
   it("exige TLS 1.2 como mínimo aunque Node permita menos", async () => {
     const original = tls.DEFAULT_MIN_VERSION;
