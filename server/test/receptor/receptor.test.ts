@@ -411,4 +411,50 @@ describe("receptor SMTP", () => {
     await new Promise((listo) => setTimeout(listo, 300));
     expect(registro.join("\n")).toMatch(/conexión: [A-Z_]{3,}/);
   });
+
+  it("acepta desde una dirección permitida y pregunta por la del cliente", async () => {
+    const vistas: string[] = [];
+    await levantar({ origen: { permite: async (ip) => (vistas.push(ip), true) } });
+    const c = await cliente();
+    expect(await c.respuesta()).toMatch(/^220/);
+    expect(vistas).toEqual(["127.0.0.1"]);
+  });
+
+  it.each([
+    ["no es de Google", async () => false, /origen no reconocido: 127/],
+    ["no se puede saber", async () => Promise.reject(new Error("DNS")), /origen sin comprobar/],
+  ])("si la dirección %s la despide al conectar, pidiendo reintentar", async (_caso, permite, registrado) => {
+    await levantar({ origen: { permite } });
+    const c = await cliente();
+    expect(await c.respuesta()).toMatch(/^421/);
+    await new Promise((listo) => setTimeout(listo, 100));
+    expect(c.cerrado).toBe(true);
+    expect(await enCola()).toEqual([]);
+    expect(registro.join()).toMatch(registrado);
+  });
+
+  it("muchas conexiones rechazadas no llenan el log", async () => {
+    await levantar({ origen: { permite: async () => false }, maxConexionesPorIp: 50, maxConexiones: 50 });
+    for (let i = 0; i < 40; i++) expect(await (await cliente()).respuesta()).toMatch(/^421/);
+    expect(registro.filter((l) => l.startsWith("origen"))).toHaveLength(10);
+  });
+
+  it.each([
+    ["ya se saben ajenos", (ip: string) => ip === "127.0.0.1"],
+    ["se averiguan al conectar", undefined],
+  ])("quienes %s y no cierran su lado no ocupan lugares", async (_caso, conocido) => {
+    await levantar({ maxConexiones: 3, maxConexionesPorIp: 3, origen: { permite: async (ip) => ip === "127.0.0.1", ...(conocido && { conocido }) } });
+    const ajenos = [];
+    for (let i = 0; i < 12; i++) {
+      // allowHalfOpen: recibe la despedida y no cierra
+      const socket = connect({ port: puerto, host: "127.0.0.1", localAddress: `127.0.0.${2 + (i % 4)}`, allowHalfOpen: true });
+      socket.on("error", () => {});
+      socket.resume();
+      await new Promise((listo) => socket.once("connect", listo));
+      ajenos.push(socket);
+    }
+    await new Promise((listo) => setTimeout(listo, 400));
+    for (let i = 0; i < 3; i++) expect(await (await cliente()).respuesta()).toMatch(/^220/);
+    for (const socket of ajenos) socket.destroy();
+  });
 });

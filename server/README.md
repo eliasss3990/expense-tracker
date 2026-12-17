@@ -27,7 +27,7 @@ Proceso aparte, el único expuesto a internet: recibe por SMTP y deja cada mensa
 
 ```bash
 npm run build
-COLA_DIR=/tmp/cola ALIAS_FILE=/tmp/alias SMTP_NOMBRE=correo.ejemplo.test node dist/receptor/index.js
+COLA_DIR=/tmp/cola ALIAS_FILE=/tmp/alias SMTP_NOMBRE=correo.ejemplo.test SMTP_ORIGEN=cualquiera node dist/receptor/index.js
 ```
 
 | Variable | Por defecto |
@@ -36,6 +36,7 @@ COLA_DIR=/tmp/cola ALIAS_FILE=/tmp/alias SMTP_NOMBRE=correo.ejemplo.test node di
 | `ALIAS_FILE` | obligatoria: casillas que reciben correo |
 | `SMTP_NOMBRE` | obligatoria: nombre con el que saluda |
 | `SMTP_PORT` | 2525 |
+| `SMTP_ORIGEN` | `google`: solo acepta correo que llegue desde Google (rangos de su registro SPF). `cualquiera`, solo para desarrollar |
 | `TLS_KEY_FILE`, `TLS_CERT_FILE` | van juntas; activan STARTTLS (TLS 1.2 o más). Al renovar el certificado hay que reiniciar |
 
 El archivo de casillas tiene una dirección por línea y **termina en salto de línea**; se reemplaza escribiendo un temporal y renombrándolo.
