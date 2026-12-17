@@ -123,7 +123,7 @@ export function decidir(aviso: Aviso): Decision {
   return motivos.length === 0 ? { tipo: "gasto", motivos: [] } : { tipo: "candidato", motivos };
 }
 
-const ES_ANULACION: Record<EstadoDeOperacion, boolean> = { cargada: false, confirmada: false, rechazada: true, anulada: true, devuelta: true };
+export const ES_ANULACION: Record<EstadoDeOperacion, boolean> = { cargada: false, confirmada: false, rechazada: true, anulada: true, devuelta: true };
 
 /** Lo que impide aplicar sola una operación, sea un cargo o su anulación. */
 function controlar(aviso: Aviso, plantilla: Extract<LecturaDePlantilla, { tipo: "movimiento" }>, ia: LecturaDeIa): Motivo[] {
