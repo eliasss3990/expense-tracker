@@ -489,6 +489,24 @@ describe("Procesador", () => {
     });
   });
 
+  it("que falle listar la cola o anotar el estado no hace rechazar la pasada", async () => {
+    cola.listar = () => Promise.reject(new Error("EIO"));
+    await expect(proc.vuelta()).resolves.toEqual([]);
+    expect(cuantos("error_en_la_pasada")).toBe(1);
+  });
+
+  it("ni siquiera un aviso que falla hace rechazar la pasada, y no deja repeticiones de más", async () => {
+    cola.listar = () => Promise.reject(new Error("EIO"));
+    deps.avisar = () => {
+      throw new Error("el log también falla");
+    };
+    proc.despertar();
+    await expect(proc.vuelta()).resolves.toEqual([]);
+    cola.listar = ColaDeCorreos.prototype.listar.bind(cola);
+    await llegar("A-1");
+    expect(await proc.vuelta()).toEqual(["guardado"]);
+  });
+
   it("dos pasadas a la vez no interpretan dos veces el mismo correo", async () => {
     let llamadas = 0;
     deps.interpretar = async (c) => {

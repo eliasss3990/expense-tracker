@@ -11,10 +11,17 @@ const CODIGOS_PROPIOS: Readonly<Record<number, { codigo: string; mensaje: string
   415: { codigo: "tipo_no_soportado", mensaje: "el tipo de contenido no se admite" },
 };
 
-export function crearApi(nivelDeLog: string, destinoDelLog?: NodeJS.WritableStream): FastifyInstance {
+/** `proxiesDeConfianza`: las direcciones de quien reenvía los pedidos; solo de ellos se cree el `X-Forwarded-For`. */
+export function crearApi(nivelDeLog: string, destinoDelLog?: NodeJS.WritableStream, proxiesDeConfianza: readonly string[] = []): FastifyInstance {
   // "idle": al apagar se cierran las conexiones ociosas y las demás terminan lo suyo (ver apagado.ts)
   const api = Fastify({
-    logger: { level: nivelDeLog, ...(destinoDelLog && { stream: destinoDelLog }) },
+    ...(proxiesDeConfianza.length > 0 && { trustProxy: [...proxiesDeConfianza] }),
+    logger: {
+      level: nivelDeLog,
+      // sin lo que viene después del «?»: ahí podría venir un token mal puesto
+      serializers: { req: (pedido: { method?: string; url?: string; id?: string; ip?: string; socket?: { remoteAddress?: string } }) => ({ method: pedido.method, url: (pedido.url ?? "").split("?")[0], id: pedido.id, remoteAddress: pedido.ip ?? pedido.socket?.remoteAddress }) },
+      ...(destinoDelLog && { stream: destinoDelLog }),
+    },
     forceCloseConnections: "idle",
     // contra clientes que mandan el pedido byte a byte
     requestTimeout: TIEMPO_DEL_PEDIDO_MS,

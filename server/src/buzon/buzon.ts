@@ -169,23 +169,28 @@ export class Buzon {
 
   /** `epoca`: la que la app tenía; si cambió, su cursor ya no vale. */
   entregar(usuario: string, pedida: number, epoca?: string): Entrega {
-    return enTransaccion(this.db, () => {
+    // la época se lee una sola vez: si cambia mientras se arma la entrega, se vuelve a empezar con la nueva
+    for (let vuelta = 0; ; vuelta++) {
+      const actual = this.epoca();
+      // se lee sin tomar el candado de escritura: la mayoría de las veces no hay nada nuevo
       const ultima = (this.db.prepare("SELECT ultima FROM secuencia WHERE usuario = ?").get(usuario) as { ultima: number } | undefined)?.ultima ?? 0;
       // un cursor que acá no existió viene de antes de una restauración, o está roto
-      const vigente = epoca === undefined || epoca === this.epoca();
+      const vigente = epoca === undefined || epoca === actual;
       const desde = vigente && Number.isSafeInteger(pedida) && pedida >= 0 && pedida <= ultima ? pedida : 0;
       const filas = this.db.prepare("SELECT version, datos FROM movimiento WHERE usuario = ? AND version > ? ORDER BY version LIMIT ?").all(usuario, desde, MAX_POR_ENTREGA + 1) as { version: number; datos: string }[];
       const entregadas = filas.slice(0, MAX_POR_ENTREGA);
       const hasta = entregadas.at(-1)?.version ?? desde;
-      // solo se puede confirmar lo que alguna vez salió
-      if (entregadas.length > 0) this.db.prepare("UPDATE secuencia SET entregada = max(entregada, ?) WHERE usuario = ?").run(hasta, usuario);
-      return {
-        epoca: this.epoca(),
-        hasta,
-        hayMas: filas.length > MAX_POR_ENTREGA,
-        movimientos: entregadas.map((f) => ({ ...(JSON.parse(f.datos) as Omit<Movimiento, "version">), version: f.version })),
-      };
-    });
+      // solo se puede confirmar lo que alguna vez salió, y solo en la época en que salió
+      const sigue = entregadas.length === 0 ? this.epoca() === actual : enTransaccion(this.db, () => this.epoca() === actual && (this.db.prepare("UPDATE secuencia SET entregada = max(entregada, ?) WHERE usuario = ?").run(hasta, usuario), true));
+      if (sigue || vuelta >= 3) {
+        return {
+          epoca: actual,
+          hasta,
+          hayMas: filas.length > MAX_POR_ENTREGA,
+          movimientos: entregadas.map((f) => ({ ...(JSON.parse(f.datos) as Omit<Movimiento, "version">), version: f.version })),
+        };
+      }
+    }
   }
 
   /** `false` si la época no es la actual o se quiere confirmar lo que no se entregó: la app baja desde 0. */
