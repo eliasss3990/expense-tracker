@@ -49,8 +49,8 @@ describe("agrupar", () => {
   it("cada anulación va a un cargo distinto, y con dos posibles se pregunta", () => {
     const anulada = (h: string, horas: number) => a(h, { estado: "anulada", fecha: hora(horas) });
     const cargos = [a("1"), a("2", { fecha: hora(30 * 24) })];
-    expect(reparto(...cargos, anulada("x", 31 * 24))).toEqual(["1", "2+x repetido dudoso"]);
-    expect(reparto(...cargos, anulada("x", 31 * 24), anulada("y", 32 * 24))).toEqual(["1+y", "2+x repetido dudoso"]);
+    expect(reparto(...cargos, anulada("x", 31 * 24))).toEqual(["1+x dudoso", "2 repetido"]);
+    expect(reparto(...cargos, anulada("x", 31 * 24), anulada("y", 32 * 24))).toEqual(["1+x dudoso", "2+y repetido"]);
     expect(reparto(...cargos, anulada("x", 5))).toEqual(["1+x", "2 repetido"]);
   });
 
@@ -73,5 +73,21 @@ describe("agrupar", () => {
       const esperado = reparto(...avisos);
       for (const orden of permutaciones(avisos)) expect(reparto(...orden)).toEqual(esperado);
     }
+  });
+
+  it("una anulación fechada un poco antes que su cargo no queda suelta", () => {
+    expect(reparto(a("1", { fecha: hora(12) }), a("x", { estado: "rechazada", fecha: hora(0) }))).toEqual(["1+x"]);
+    expect(reparto(a("1", { fecha: null }), a("x", { estado: "rechazada", fecha: hora(0) }))).toEqual(["1+x"]);
+    expect(reparto(a("1"), a("x", { estado: "rechazada", fecha: null }))).toEqual(["1+x"]);
+  });
+
+  it("con dos cargos posibles se pregunta por el primero, el que cuenta", () => {
+    const cargos = [a("1"), a("2", { fecha: hora(3 * 24) })];
+    expect(reparto(...cargos, a("x", { estado: "anulada", fecha: hora(4 * 24) }))).toEqual(["1+x dudoso", "2 repetido"]);
+  });
+
+  it("una anulación sin su cargo, habiendo otros avisos con el número, se pregunta", () => {
+    expect(reparto(a("1", {}, { verificado: false }), a("x", { estado: "anulada" }))).toEqual(["1", "x dudoso"]);
+    expect(reparto(a("x", { estado: "anulada" }))).toEqual(["x"]);
   });
 });

@@ -84,19 +84,54 @@ export class Buzon {
     const anterior = new Map(filas.map((f) => [f.huella, f.movimiento]));
     // con movimiento propio: recién llegado, todavía sin reparto
     const publicados = new Set(filas.map((f) => f.movimiento).filter((id) => this.movimientoGuardado(usuario, id) !== undefined));
-    const usados = new Set<string>();
-    for (const grupo of agrupar(filas.map((f) => JSON.parse(f.datos) as Guardado))) {
-      const suyos = grupo.avisos.map((a) => anterior.get(a.huella) as string);
-      const id = suyos.filter((i) => publicados.has(i) && !usados.has(i)).sort()[0] ?? grupo.avisos.map((a) => idDe([usuario, "correo", a.huella])).find((i) => !usados.has(i) && !publicados.has(i)) ?? idDe([usuario, "grupo", ...grupo.avisos.map((a) => a.huella)]);
-      usados.add(id);
+    const grupos = agrupar(filas.map((f) => JSON.parse(f.datos) as Guardado));
+    const ids = this.repartirIds(usuario, grupos, anterior, publicados);
+    // el que ya se publicó como gasto sigue siendo el que cuenta, aunque llegue después otro más viejo
+    const yaCuenta = grupos.findIndex((_g, i) => this.decisionPublicada(usuario, ids[i] as string) === "gasto");
+    if (yaCuenta >= 0) grupos.forEach((g, i) => (g.repetido = g.avisos.some((a) => !ES_ANULACION[a.aviso.estado]) && i !== yaCuenta));
+    const usados = new Set(ids);
+    grupos.forEach((grupo, i) => {
+      const id = ids[i] as string;
       for (const a of grupo.avisos) this.db.prepare("UPDATE aviso SET movimiento = ? WHERE usuario = ? AND huella = ?").run(id, usuario, a.huella);
       this.recalcular(usuario, id, grupo);
-    }
+    });
     for (const id of publicados) {
       if (usados.has(id)) continue;
       const viejo = this.movimientoGuardado(usuario, id) as string;
       this.publicar(usuario, id, JSON.stringify({ ...(JSON.parse(viejo) as object), decision: "no_contado", revisar: false }));
     }
+  }
+
+  /** Cada movimiento ya publicado va al grupo que más avisos suyos tiene; a los grupos sin ninguno, un id nuevo. */
+  private repartirIds(usuario: string, grupos: readonly Grupo<Guardado>[], anterior: ReadonlyMap<string, string>, publicados: ReadonlySet<string>): string[] {
+    const cuentas: { id: string; grupo: number; n: number }[] = [];
+    grupos.forEach((g, grupo) => {
+      const porId = new Map<string, number>();
+      for (const a of g.avisos) {
+        const id = anterior.get(a.huella) as string;
+        if (publicados.has(id)) porId.set(id, (porId.get(id) ?? 0) + 1);
+      }
+      for (const [id, n] of porId) cuentas.push({ id, grupo, n });
+    });
+    cuentas.sort((x, y) => y.n - x.n || (x.id < y.id ? -1 : 1) || x.grupo - y.grupo);
+    const ids: (string | undefined)[] = grupos.map(() => undefined);
+    const usados = new Set<string>();
+    for (const { id, grupo } of cuentas) {
+      if (ids[grupo] !== undefined || usados.has(id)) continue;
+      ids[grupo] = id;
+      usados.add(id);
+    }
+    return ids.map((id, i) => {
+      if (id !== undefined) return id;
+      const nuevo = (grupos[i] as Grupo<Guardado>).avisos.map((a) => idDe([usuario, "correo", a.huella])).find((c) => !usados.has(c) && !publicados.has(c)) ?? idDe([usuario, "grupo", ...(grupos[i] as Grupo<Guardado>).avisos.map((a) => a.huella)]);
+      usados.add(nuevo);
+      return nuevo;
+    });
+  }
+
+  private decisionPublicada(usuario: string, id: string): string | undefined {
+    const datos = this.movimientoGuardado(usuario, id);
+    return datos === undefined ? undefined : (JSON.parse(datos) as { decision: string }).decision;
   }
 
   private movimientoGuardado(usuario: string, id: string): string | undefined {
