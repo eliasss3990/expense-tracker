@@ -111,8 +111,8 @@ export class Retenidos {
     const cuantos = Math.min(Math.max(Math.trunc(limite) || 1, 1), MAX_POR_PAGINA);
     const condiciones = ["usuario = ?", ...(tipo === undefined ? [] : ["tipo = ?"]), ...(despues === undefined ? [] : ["(recibido < ? OR (recibido = ? AND id > ?))"])];
     const filas = this.db
-      .prepare(`SELECT id, tipo, motivos, recibido, etiqueta FROM retenido WHERE ${condiciones.join(" AND ")} ORDER BY recibido DESC, id LIMIT ?`)
-      .all(...[usuario, ...(tipo === undefined ? [] : [tipo]), ...(despues === undefined ? [] : [despues.recibido, despues.recibido, despues.id]), cuantos + 1]) as { id: string; tipo: TipoDeRetenido; motivos: string; recibido: number; etiqueta: Uint8Array }[];
+      .prepare(`SELECT id, tipo, motivos, recibido, visto, etiqueta FROM retenido WHERE ${condiciones.join(" AND ")} ORDER BY recibido DESC, id LIMIT ?`)
+      .all(...[usuario, ...(tipo === undefined ? [] : [tipo]), ...(despues === undefined ? [] : [despues.recibido, despues.recibido, despues.id]), cuantos + 1]) as { id: string; tipo: TipoDeRetenido; motivos: string; recibido: number; visto: number | null; etiqueta: Uint8Array }[];
     const pagina = filas.slice(0, cuantos);
     const retenidos: ResumenDeRetenido[] = [];
     const rotas: string[] = [];
@@ -126,12 +126,15 @@ export class Retenidos {
     }
     // una página entera ilegible puede ser la clave mal puesta, o solo filas dañadas: se prueba con otras
     if (retenidos.length === 0 && rotas.length > 0 && !this.algunaSeAbre(usuario, rotas)) throw new ClaveNoSirve("ninguno de los correos retenidos se puede descifrar: revisar la clave");
-    enTransaccion(this.db, () => {
-      const marca = this.db.prepare("UPDATE retenido SET visto = ? WHERE usuario = ? AND id = ? AND visto IS NULL");
-      for (const r of retenidos) marca.run(ahora, usuario, r.id);
-      // las dañadas, con la clave buena, también vencen: si no, ocuparían lugar para siempre
-      for (const id of rotas) marca.run(ahora, usuario, id);
-    });
+    const sinVer = pagina.filter((f) => f.visto === null).map((f) => f.id);
+    // lo ya visto no se vuelve a escribir: listar seguido no tiene que tomar el candado
+    if (sinVer.length > 0) {
+      enTransaccion(this.db, () => {
+        const marca = this.db.prepare("UPDATE retenido SET visto = ? WHERE usuario = ? AND id = ? AND visto IS NULL");
+        // las dañadas, con la clave buena, también vencen: si no, ocuparían lugar para siempre
+        for (const id of sinVer) marca.run(ahora, usuario, id);
+      });
+    }
     const ultima = pagina.at(-1);
     return { retenidos, ilegibles: rotas.length, siguiente: filas.length > cuantos && ultima ? { recibido: ultima.recibido, id: ultima.id } : undefined };
   }

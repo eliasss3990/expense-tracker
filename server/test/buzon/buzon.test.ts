@@ -241,4 +241,24 @@ describe("Buzon", () => {
     buzon.guardar("u1", aviso({ huella: "d" }, { fecha: dia(1) }));
     expect(todo().find((m) => m.fecha?.startsWith("2026-03-05") && m.importe === 5000)?.id).toBe(antes);
   });
+
+  it("si la época cambia mientras se arma la entrega, no se mezclan versiones de una con la época de la otra", () => {
+    buzon.guardar("u1", aviso({ huella: "x1" }));
+    buzon.guardar("u1", aviso({ huella: "x2", numero: "B" }));
+    const { epoca: vieja } = buzon.entregar("u1", 0);
+    let llamadas = 0;
+    const real = (buzon as unknown as { epoca(): string }).epoca.bind(buzon);
+    // la segunda vez que se mira, alguien restauró una copia
+    (buzon as unknown as { epoca(): string }).epoca = () => {
+      llamadas += 1;
+      if (llamadas === 2) buzon.cambiarEpoca();
+      return real();
+    };
+    const entrega = buzon.entregar("u1", 2, vieja);
+    expect(entrega.epoca).not.toBe(vieja);
+    // con la época nueva el cursor viejo no vale: se entrega todo
+    expect(entrega.movimientos).toHaveLength(2);
+    expect(buzon.confirmar("u1", vieja, 2)).toBe(false);
+    expect(buzon.confirmar("u1", entrega.epoca, 2)).toBe(true);
+  });
 });

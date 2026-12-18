@@ -133,9 +133,21 @@ export class Procesador {
       this.repetir = true;
       return this.corriendo;
     }
-    const pasada = this.pasar().finally(() => {
-      this.corriendo = undefined;
-    });
+    const pasada = this.pasar()
+      .catch((error: unknown) => {
+        // listar la cola o anotar el estado pueden fallar: eso no tiene que tumbar a quien la pidió
+        this.repetir = false;
+        this.despertado = false;
+        try {
+          this.deps.avisar("error_en_la_pasada", { id: "-", motivo: error instanceof Error ? error.name : "error" });
+        } catch {
+          // ni siquiera avisar puede hacer rechazar la pasada
+        }
+        return [] as Resultado[];
+      })
+      .finally(() => {
+        this.corriendo = undefined;
+      });
     this.corriendo = pasada;
     return pasada;
   }
