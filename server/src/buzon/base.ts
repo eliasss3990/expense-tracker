@@ -24,6 +24,23 @@ const MIGRACIONES: readonly string[] = [
      PRIMARY KEY (usuario, id)
    ) STRICT;
    CREATE UNIQUE INDEX movimiento_por_version ON movimiento (usuario, version);`,
+  // correos retenidos (sospechosos y descartados), cifrados; visto = desde cuándo el titular pudo verlos.
+  // La etiqueta (de quién y asunto) va aparte y chica, para listar sin descifrar el correo entero
+  `CREATE TABLE retenido (
+     usuario   TEXT NOT NULL,
+     id        TEXT NOT NULL,
+     tipo      TEXT NOT NULL CHECK (tipo IN ('sospechoso', 'descartado')),
+     motivos   TEXT NOT NULL,
+     recibido  INTEGER NOT NULL,
+     visto     INTEGER,
+     tamano    INTEGER NOT NULL,
+     etiqueta  BLOB NOT NULL,
+     cifrado   BLOB NOT NULL,
+     PRIMARY KEY (usuario, id)
+   ) STRICT;
+   CREATE INDEX retenido_por_usuario_y_visto ON retenido (usuario, visto);
+   CREATE INDEX retenido_vistos ON retenido (visto) WHERE visto IS NOT NULL;
+   CREATE INDEX retenido_por_recibido ON retenido (usuario, recibido DESC, id);`,
 ];
 
 export const VERSION_DEL_ESQUEMA = MIGRACIONES.length;
