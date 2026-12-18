@@ -85,8 +85,9 @@ export function comoAviso(decision: Decision, base: Extract<Interpretacion, { ti
 
 function esDelEntorno(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
-  const { code, errcode } = error as { code?: unknown; errcode?: unknown };
-  return DEL_ENTORNO.has(String(code)) || (code === "ERR_SQLITE_ERROR" && typeof errcode === "number" && SQLITE_DEL_ENTORNO.has(errcode & 0xff));
+  const { code, errcode, delEntorno } = error as { code?: unknown; errcode?: unknown; delEntorno?: unknown };
+  // quien lo lanza ya sabe que no es culpa del correo (por ejemplo, el tope de retenidos de un usuario)
+  return delEntorno === true || DEL_ENTORNO.has(String(code)) || (code === "ERR_SQLITE_ERROR" && typeof errcode === "number" && SQLITE_DEL_ENTORNO.has(errcode & 0xff));
 }
 const terminado = (r: Resultado): boolean => r === "guardado" || r === "retenido" || r === "descartado";
 
