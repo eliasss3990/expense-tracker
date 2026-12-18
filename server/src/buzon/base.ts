@@ -41,6 +41,27 @@ const MIGRACIONES: readonly string[] = [
    CREATE INDEX retenido_por_usuario_y_visto ON retenido (usuario, visto);
    CREATE INDEX retenido_vistos ON retenido (visto) WHERE visto IS NOT NULL;
    CREATE INDEX retenido_por_recibido ON retenido (usuario, recibido DESC, id);`,
+  // usuarios y las fuentes (bancos y comercios) de las que reciben
+  `CREATE TABLE usuario (
+     id               TEXT PRIMARY KEY,
+     correo           TEXT NOT NULL UNIQUE,
+     nombre           TEXT NOT NULL,
+     terminaciones    TEXT NOT NULL,
+     cuentas_propias  TEXT NOT NULL,
+     zona_horaria     TEXT NOT NULL,
+     alias            TEXT NOT NULL UNIQUE,
+     hash_token       TEXT NOT NULL UNIQUE,
+     creado_en        INTEGER NOT NULL
+   ) STRICT;
+   CREATE TABLE fuente (
+     usuario    TEXT NOT NULL REFERENCES usuario(id),
+     direccion  TEXT NOT NULL,
+     dominio    TEXT NOT NULL,
+     plantilla  TEXT,
+     modo       TEXT NOT NULL CHECK (modo IN ('observacion', 'automatico', 'bloqueada')),
+     PRIMARY KEY (usuario, direccion),
+     CHECK (modo <> 'automatico' OR plantilla IS NOT NULL)
+   ) STRICT;`,
 ];
 
 export const VERSION_DEL_ESQUEMA = MIGRACIONES.length;
