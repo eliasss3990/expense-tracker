@@ -209,7 +209,8 @@ describe("Buzon", () => {
     const vistas = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map((orden, n) => {
       for (const i of orden) buzon.guardar(`u${n}`, avisos[i] as AvisoRecibido);
       // lo que quedó sin avisos sigue ahí como no contado: no suma
-      return todo(`u${n}`).filter((m) => m.decision !== "no_contado" || m.estado !== "cargada").map((m) => `${m.decision} ${m.estado} ${m.importe} ${m.revisar}`).sort();
+      // cuál de dos cargos repetidos cuenta lo decide cuál estaba ya registrado: se compara sin eso
+      return todo(`u${n}`).filter((m) => m.decision !== "no_contado" || m.estado !== "cargada").map((m) => `${m.decision === "gasto" ? "candidato" : m.decision} ${m.estado} ${m.importe}`).sort();
     });
     for (const vista of vistas) expect(vista).toEqual(vistas[0]);
   });
@@ -221,5 +222,23 @@ describe("Buzon", () => {
     expect(buzon.entregar("u1", 2, epoca).movimientos).toEqual([]);
     buzon.cambiarEpoca();
     expect(buzon.entregar("u1", 1, epoca).movimientos).toHaveLength(2);
+  });
+
+  it("un aviso con fecha anterior que llega tarde no degrada al gasto ya registrado", () => {
+    buzon.guardar("u1", aviso({ huella: "m2" }, { fecha: dia(5) }));
+    buzon.guardar("u1", aviso({ huella: "m1" }, { fecha: dia(1) }));
+    const porImporte = todo().map((m) => [m.fecha?.slice(8, 10), m.decision, m.revisar]);
+    expect(porImporte).toContainEqual(["05", "gasto", false]);
+    expect(porImporte).toContainEqual(["01", "candidato", true]);
+  });
+
+  it("al repartir de nuevo, el movimiento editado queda con el grupo que más lo tenía", () => {
+    buzon.guardar("u1", aviso({ huella: "a" }, { fecha: dia(5) }));
+    buzon.guardar("u1", aviso({ huella: "b" }, { fecha: dia(5) }));
+    const antes = todo()[0]?.id;
+    // otro aviso, más viejo, parte el grupo en dos
+    buzon.guardar("u1", aviso({ huella: "c" }, { fecha: dia(5), importe: 777 }));
+    buzon.guardar("u1", aviso({ huella: "d" }, { fecha: dia(1) }));
+    expect(todo().find((m) => m.fecha?.startsWith("2026-03-05") && m.importe === 5000)?.id).toBe(antes);
   });
 });

@@ -48,10 +48,13 @@ function esElMismoCargo<T extends Agrupable>(grupo: readonly T[], a: T): boolean
 
 export function agrupar<T extends Agrupable>(avisos: readonly T[]): Grupo<T>[] {
   // lo sin verificar nunca se mezcla con lo verificado, ni lo vuelve repetido
-  return [true, false].flatMap((verificado) => repartir(avisos.filter((a) => a.verificado === verificado).sort(porFecha)));
+  return [true, false].flatMap((verificado) => repartir(avisos.filter((a) => a.verificado === verificado).sort(porFecha), avisos.some((a) => a.verificado !== verificado)));
 }
 
-function repartir<T extends Agrupable>(ordenados: readonly T[]): Grupo<T>[] {
+/** Relojes y zonas distintas, o una fecha sin hora: una anulación puede figurar un poco antes que su cargo. */
+const MARGEN_DE_FECHA_MS = 24 * 60 * 60 * 1000;
+
+function repartir<T extends Agrupable>(ordenados: readonly T[], hayDeOtroTipo: boolean): Grupo<T>[] {
   const cargos: Grupo<T>[] = [];
   for (const aviso of ordenados.filter((a) => !esAnulacion(a))) {
     const posibles = cargos.filter((g) => esElMismoCargo(g.avisos, aviso));
@@ -64,18 +67,21 @@ function repartir<T extends Agrupable>(ordenados: readonly T[]): Grupo<T>[] {
   const sueltas: Grupo<T>[] = [];
   const anuladas = new Set<Grupo<T>>();
   for (const anulacion of ordenados.filter(esAnulacion)) {
-    // un cargo posterior a la anulación no puede ser el anulado
-    const anteriores = cargos.filter((g) => instante(g.avisos[0] as T) <= instante(anulacion) || anulacion.aviso.fecha === null);
+    // un cargo bien posterior a la anulación no puede ser el anulado; sin otro a quién, se la da al más cercano
+    const fechaDe = (g: Grupo<T>): number => primero(g.avisos, (a) => (a.aviso.fecha === null ? null : instante(a))) ?? Number.NaN;
+    const anteriores = cargos.filter((g) => Number.isNaN(fechaDe(g)) || anulacion.aviso.fecha === null || fechaDe(g) <= instante(anulacion) + MARGEN_DE_FECHA_MS);
+    const posibles = anteriores.length > 0 ? anteriores : cargos;
     // una devolución entra: si hay dos lados, es del que salió
-    const salientes = anteriores.filter((g) => primero(g.avisos, (a) => a.direccion) !== "entra");
-    const deEseLado = salientes.length > 0 ? salientes : anteriores;
+    const salientes = posibles.filter((g) => primero(g.avisos, (a) => a.direccion) !== "entra");
+    const deEseLado = salientes.length > 0 ? salientes : posibles;
     const delImporte = deEseLado.filter((g) => importeCompatible(g.avisos, anulacion));
     const libres = delImporte.filter((g) => !anuladas.has(g));
-    const elegido = libres.at(-1) ?? delImporte.at(-1) ?? deEseLado.at(-1);
+    // con varios posibles se pregunta por el primero, que es el que cuenta
+    const elegido = libres[0] ?? delImporte.at(-1) ?? deEseLado.at(-1);
     if (!elegido) {
       const junta = sueltas.find((g) => importeCompatible(g.avisos, anulacion));
       if (junta) junta.avisos.push(anulacion);
-      else sueltas.push({ avisos: [anulacion], repetido: false, dudoso: false });
+      else sueltas.push({ avisos: [anulacion], repetido: false, dudoso: hayDeOtroTipo });
       continue;
     }
     elegido.avisos.push(anulacion);
