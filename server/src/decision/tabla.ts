@@ -68,7 +68,10 @@ export type Motivo =
   | "direccion_no_coincide"
   | "sin_numero"
   | "sin_fecha"
-  | "fecha_fuera_de_plazo";
+  | "fecha_fuera_de_plazo"
+  | "sin_texto"
+  | "codigo_de_seguridad"
+  | "texto_cortado";
 
 export type Decision =
   /** Sin movimiento, con aviso: es de una fuente dada de alta. */

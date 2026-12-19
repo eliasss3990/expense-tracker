@@ -29,6 +29,9 @@ export interface CorreoLeido {
   readonly asunto: string;
   readonly de: string;
   readonly para: string;
+  /** Las direcciones del From y del To, tal como las entiende el lector del correo. */
+  readonly deDirecciones: readonly string[];
+  readonly paraDirecciones: readonly string[];
   readonly texto: string;
   /** Se cortó algo: el texto era más largo de lo que se le pasa a la IA, o el HTML más grande de lo que se convierte. */
   readonly truncado: boolean;
@@ -69,6 +72,8 @@ export function limpiarTexto(texto: string): string {
     .trim();
 }
 
+const listaDeDirecciones = (v: unknown): string[] => (Array.isArray(v) ? v.flatMap((x) => (typeof x === "string" && /^[^\s<>@]{1,64}@[^\s<>@]{1,255}$/.test(x) ? [x.toLowerCase().slice(0, 320)] : [])).slice(0, 20) : []);
+
 export function validar(bruto: unknown): CorreoLeido {
   if (typeof bruto !== "object" || bruto === null || Array.isArray(bruto)) throw new AnalisisFallido("salida_invalida");
   const o = bruto as Record<string, unknown>;
@@ -84,6 +89,8 @@ export function validar(bruto: unknown): CorreoLeido {
     asunto: limpiarTexto(escalar(o["asunto"], 500)).replaceAll("\n", " "),
     de: limpiarTexto(escalar(o["de"], 500)).replaceAll("\n", " "),
     para: limpiarTexto(escalar(o["para"], 1000)).replaceAll("\n", " "),
+    deDirecciones: listaDeDirecciones(o["deDirecciones"]),
+    paraDirecciones: listaDeDirecciones(o["paraDirecciones"]),
     texto: limpio.slice(0, MAX_CARACTERES_DE_TEXTO).toWellFormed(),
     truncado: o["recortado"] === true || limpio.length > MAX_CARACTERES_DE_TEXTO,
     adjuntos,
