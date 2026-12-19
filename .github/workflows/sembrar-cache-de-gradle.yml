@@ -26,15 +26,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: eliasss3990/ci-components/actions/java/preparar@main
+      - uses: eliasss3990/ci-components/actions/java/preparar@v1
         with: { version: "21" }
-      - uses: eliasss3990/ci-components/actions/gradle/preparar@main
+      - uses: eliasss3990/ci-components/actions/gradle/preparar@v1
         with: { guardar: "true" }
-      - uses: eliasss3990/ci-components/actions/android/sdk@main
+      - uses: eliasss3990/ci-components/actions/android/sdk@v1
         with:
           paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
       # el caché se guarda aunque la tarea falle
-      - uses: eliasss3990/ci-components/actions/gradle/ejecutar@main
+      - uses: eliasss3990/ci-components/actions/gradle/ejecutar@v1
         continue-on-error: true
         with:
           argumentos: lintDebug --console=plain
@@ -45,14 +45,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: eliasss3990/ci-components/actions/java/preparar@main
+      - uses: eliasss3990/ci-components/actions/java/preparar@v1
         with: { version: "21" }
-      - uses: eliasss3990/ci-components/actions/gradle/preparar@main
+      - uses: eliasss3990/ci-components/actions/gradle/preparar@v1
         with: { guardar: "true" }
-      - uses: eliasss3990/ci-components/actions/android/sdk@main
+      - uses: eliasss3990/ci-components/actions/android/sdk@v1
         with:
           paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
-      - uses: eliasss3990/ci-components/actions/gradle/ejecutar@main
+      - uses: eliasss3990/ci-components/actions/gradle/ejecutar@v1
         continue-on-error: true
         with:
           argumentos: testDebugUnitTest --console=plain
@@ -63,14 +63,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: eliasss3990/ci-components/actions/java/preparar@main
+      - uses: eliasss3990/ci-components/actions/java/preparar@v1
         with: { version: "21" }
-      - uses: eliasss3990/ci-components/actions/gradle/preparar@main
+      - uses: eliasss3990/ci-components/actions/gradle/preparar@v1
         with: { guardar: "true" }
-      - uses: eliasss3990/ci-components/actions/android/sdk@main
+      - uses: eliasss3990/ci-components/actions/android/sdk@v1
         with:
           paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
-      - uses: eliasss3990/ci-components/actions/gradle/ejecutar@main
+      - uses: eliasss3990/ci-components/actions/gradle/ejecutar@v1
         continue-on-error: true
         with:
           argumentos: assembleDebug --console=plain
