@@ -56,7 +56,7 @@ export async function interpretar(opciones: OpcionesDelServicioDeIa, pedido: Ped
 }
 
 /** Con algo de esto `fetch` fallaría como si fuera la red. */
-function sirve(destino: string, credencial: string): boolean {
+export function sirve(destino: string, credencial: string): boolean {
   const url = URL.parse(destino);
   return url !== null && ["http:", "https:"].includes(url.protocol) && url.username === "" && url.password === "" && /^[\x21-\x7e]+$/.test(credencial);
 }

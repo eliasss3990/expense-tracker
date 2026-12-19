@@ -60,6 +60,11 @@ async function leerEntrada(): Promise<Buffer> {
 
 /** Las columnas de una tabla quedan separadas por 3 o más espacios: se marcan, para que no se confundan con el texto. */
 const marcarColumnas = (texto: string): string => texto.replaceAll(/ {3,}/g, " | ");
+type Direcciones = { value: { address?: string | undefined }[] } | { value: { address?: string | undefined }[] }[] | undefined;
+const direcciones = (campo: Direcciones): string[] =>
+  (campo === undefined ? [] : (Array.isArray(campo) ? campo : [campo]).flatMap((c) => c.value))
+    .flatMap((a) => (a.address === undefined ? [] : [a.address.toLowerCase().slice(0, 320)]))
+    .slice(0, 20);
 const recortar = (texto: string, max: number): string => texto.slice(0, max).toWellFormed();
 
 try {
@@ -81,6 +86,9 @@ try {
     asunto: recortar(correo.subject ?? "", 500),
     de: recortar(correo.from?.text ?? "", 500),
     para: recortar(to, 1000),
+    // las direcciones tal como las entiende el lector del correo, no sacadas del texto a ojo
+    deDirecciones: direcciones(correo.from),
+    paraDirecciones: direcciones(correo.to),
     texto: recortar(completo, MAX_TEXTO_DE_SALIDA),
     // se cortó algo: el HTML era más grande de lo que se convierte, el conversor llegó a sus límites, o el texto era más largo de lo que se devuelve
     recortado: html.length > MAX_HTML || cortoElConversor || completo.length > MAX_TEXTO_DE_SALIDA,

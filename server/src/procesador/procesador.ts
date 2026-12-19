@@ -47,6 +47,8 @@ export type Interpretacion =
     }
   | { readonly tipo: "ia_caida" }
   | { readonly tipo: "sin_cupo" }
+  /** Trae un código o una clave de seguridad: no se guarda lo que dice, solo de quién era y el asunto (en «descartados»). */
+  | { readonly tipo: "secreto"; readonly sinContenido: Buffer }
   /** Ese correo en particular no se puede interpretar. */
   | { readonly tipo: "del_contenido"; readonly codigo: string };
 
@@ -69,7 +71,7 @@ export interface Dependencias {
   /** Quién es el dueño del alias al que llegó, y qué se sabe del remitente verificado. */
   destinoDe(para: string, remitente: string | undefined): Destino | undefined;
   verificar(crudo: Buffer, recibido: number): Promise<Veredicto>;
-  interpretar(correo: { usuario: string; sobre: Sobre; contenido: Buffer; veredicto: Veredicto; fuente: ModoDeFuente | undefined; huella: string }): Promise<Interpretacion>;
+  interpretar(correo: { usuario: string; sobre: Sobre; contenido: Buffer; veredicto: Veredicto; fuente: ModoDeFuente | undefined; huella: string; remitente: string | undefined }): Promise<Interpretacion>;
   retener(retenido: Retenido): Promise<void>;
   avisar(evento: string, datos: Readonly<Record<string, string | number>>): void;
   ahora(): number;
@@ -251,7 +253,9 @@ export class Procesador {
       if (esDelEntorno(error)) {
         const desde = (this.estado.entorno[id] ??= this.deps.ahora());
         // sin el mensaje: puede traer texto del correo
-        this.deps.avisar("entorno_con_problemas", { id, motivo: String((error as { code?: unknown }).code) });
+        // los que lanza el propio servidor llevan un texto fijo (nunca el del correo); los del sistema, su código
+        const motivo = (error as { delEntorno?: unknown }).delEntorno === true ? (error as Error).message : String((error as { code?: unknown }).code);
+        this.deps.avisar("entorno_con_problemas", { id, motivo });
         if (this.deps.ahora() - desde < PLAZO_DEL_ENTORNO_MS) {
           // espera solo ese correo: si el problema es suyo, los demás pasan; si es de todos, a todos les pasa lo mismo
           this.postergar(id);
@@ -295,7 +299,7 @@ export class Procesador {
 
     // el mismo correo entregado dos veces tiene que dar la misma huella
     const huella = veredicto.estado === "valida" ? veredicto.huella : `sin-firma:${createHash("sha256").update(sobre.para).update("\0").update(contenido).digest("hex")}`;
-    const interpretacion = await deps.interpretar({ usuario: destino.usuario, sobre, contenido, veredicto, fuente: destino.modoDeLaFuente, huella });
+    const interpretacion = await deps.interpretar({ usuario: destino.usuario, sobre, contenido, veredicto, fuente: destino.modoDeLaFuente, huella, remitente });
     const ahora = deps.ahora();
     switch (interpretacion.tipo) {
       case "ia_caida": {
@@ -316,6 +320,12 @@ export class Procesador {
       }
       case "del_contenido":
         return await this.fallo(id, interpretacion.codigo);
+      case "secreto":
+        // queda a la vista, sin el código: si fue un error, se nota
+        await deps.retener({ id, usuario: destino.usuario, tipo: "descartado", motivos: ["codigo_de_seguridad"], sobre, contenido: interpretacion.sinContenido });
+        await cola.borrar(id);
+        deps.avisar("correo_con_codigo_descartado", { id });
+        return "descartado";
       case "listo":
         break;
     }

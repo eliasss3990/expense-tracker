@@ -254,6 +254,36 @@ describe("Procesador", () => {
     expect(visto).toBe("automatico");
   });
 
+  it("un correo con un código de seguridad queda en «descartados» sin su contenido, no se guarda como movimiento, y no prueba que la IA ande", async () => {
+    interpretar = () => ({ tipo: "secreto", sinContenido: Buffer.from("From: a@b\r\nSubject: Código\r\n\r\n(se omitió)") });
+    await llegar("Su código es 483920");
+    expect(await proc.vuelta()).toEqual(["descartado"]);
+    expect(await pendientes()).toBe(0);
+    expect(retenidos).toMatchObject([{ tipo: "descartado", motivos: ["codigo_de_seguridad"] }]);
+    expect(retenidos[0]?.contenido.toString()).not.toContain("483920");
+    expect(guardados()).toEqual([]);
+    expect(eventos).toContain("correo_con_codigo_descartado");
+  });
+
+  it("si no se puede dejar el rastro, el correo sigue en la cola: no se pierde sin que se vea", async () => {
+    interpretar = () => ({ tipo: "secreto", sinContenido: Buffer.from("x") });
+    deps.retener = () => Promise.reject(new Error("raro"));
+    await llegar("Su código es 483920");
+    expect(await proc.vuelta()).toEqual(["reintentar_luego"]);
+    expect(await pendientes()).toBe(1);
+  });
+
+  it("los errores del servidor que dicen su motivo lo muestran en el aviso, sin texto del correo", async () => {
+    interpretar = () => {
+      throw Object.assign(new Error("analizador no disponible (no_arranco)"), { delEntorno: true });
+    };
+    const avisos: unknown[] = [];
+    deps.avisar = (evento, datos) => void avisos.push([evento, datos]);
+    await llegar("A-1");
+    await proc.vuelta();
+    expect(avisos).toContainEqual(["entorno_con_problemas", expect.objectContaining({ motivo: "analizador no disponible (no_arranco)" })]);
+  });
+
   it("un alias que ya no existe aparta el correo en vez de perderlo", async () => {
     await llegar("A-1", "otro@x");
     expect(await proc.vuelta()).toEqual(["apartado"]);
