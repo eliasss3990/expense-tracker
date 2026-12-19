@@ -64,7 +64,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/preparar-android
+      - uses: eliasss3990/ci-components/actions/java/preparar@main
+        with: { version: "21" }
+      - uses: eliasss3990/ci-components/actions/gradle/preparar@main
+      - uses: eliasss3990/ci-components/actions/android/sdk@main
+        with:
+          paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
       - name: Lint
         run: ./gradlew lintDebug --console=plain
 
@@ -99,7 +104,7 @@ jobs:
             echo "app=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if grep -qE '^(app/|gradle/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradlew(\.bat)?$|\.github/workflows/ci\.yml$|\.github/actions/)' <<< "$archivos"; then
+          if grep -qE '^(app/|gradle/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradlew(\.bat)?$|\.github/workflows/ci\.yml$)' <<< "$archivos"; then
             echo "Cambió algo de Android o del CI: se corre todo."
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
@@ -115,7 +120,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/preparar-android
+      - uses: eliasss3990/ci-components/actions/java/preparar@main
+        with: { version: "21" }
+      - uses: eliasss3990/ci-components/actions/gradle/preparar@main
+      - uses: eliasss3990/ci-components/actions/android/sdk@main
+        with:
+          paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
       - name: Lint
         run: ./gradlew lintDebug --console=plain
 
@@ -127,7 +137,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/preparar-android
+      - uses: eliasss3990/ci-components/actions/java/preparar@main
+        with: { version: "21" }
+      - uses: eliasss3990/ci-components/actions/gradle/preparar@main
+      - uses: eliasss3990/ci-components/actions/android/sdk@main
+        with:
+          paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
       - name: Tests unitarios de dominio y UI
         run: ./gradlew testDebugUnitTest --console=plain
       - uses: actions/upload-artifact@v4
@@ -145,6 +160,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/preparar-android
+      - uses: eliasss3990/ci-components/actions/java/preparar@main
+        with: { version: "21" }
+      - uses: eliasss3990/ci-components/actions/gradle/preparar@main
+      - uses: eliasss3990/ci-components/actions/android/sdk@main
+        with:
+          paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
       - name: Compilar APK debug
         run: ./gradlew assembleDebug --console=plain

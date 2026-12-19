@@ -11,9 +11,9 @@ name: Sembrar cache del SDK
 # regenerarlo. main no necesita esto: release.yml corre en cada push a
 # main con la misma clave y ya lo siembra ahí.
 #
-# La clave y los paquetes viven en .github/actions/preparar-android; ahí
-# se cambian. release.yml todavía usa su propia copia (con otra clave): al
-# llegar este cambio a main, pasarlo también a la acción compartida.
+# Los paquetes son los mismos que pide ci.yml (la clave sale de ellos, en la acción
+# compartida de ci-components). release.yml todavía usa su propia copia, con otra
+# clave: al llegar este cambio a main, pasarlo también a los componentes.
 on:
   push:
     branches: [next]
@@ -32,7 +32,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/preparar-android
+      - uses: eliasss3990/ci-components/actions/java/preparar@main
+        with: { version: "21" }
+      - uses: eliasss3990/ci-components/actions/android/sdk@main
         with:
-          guardar-sdk: "true"
+          paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
+          guardar: "true"
