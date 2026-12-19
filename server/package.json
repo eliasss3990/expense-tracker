@@ -14,11 +14,15 @@
   },
   "dependencies": {
     "fastify": "5.12.10",
+    "html-to-text": "10.0.1",
     "mailauth": "8.2.1",
+    "mailparser": "3.15.5",
     "nodemailer": "10.6.7",
     "smtp-server": "3.21.12"
   },
   "devDependencies": {
+    "@types/html-to-text": "9.0.4",
+    "@types/mailparser": "3.9.0",
     "@types/node": "26.6.12",
     "@types/smtp-server": "3.5.13",
     "typescript": "7.0.2",
