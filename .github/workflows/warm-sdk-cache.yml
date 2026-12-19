@@ -1,19 +1,6 @@
 name: Sembrar cache del SDK
 
-# Un PR solo puede LEER cachés de su propia rama o de la rama base; no
-# ve los de otros PR. ci.yml corre únicamente en pull_request, así que
-# el caché del SDK se guardaba siempre bajo refs/pull/N/merge
-# y cada PR nuevo arrancaba con caché vacío: reinstalaba el SDK y subía
-# 1,28 GiB (~11 min) en cada uno.
-#
-# Este workflow lo guarda una vez bajo refs/heads/next, que es la base de
-# casi todos los PR, para que los PR siguientes lo restauren en vez de
-# regenerarlo. main no necesita esto: release.yml corre en cada push a
-# main con la misma clave y ya lo siembra ahí.
-#
-# Los paquetes son los mismos que pide ci.yml (la clave sale de ellos, en la acción
-# compartida de ci-components). release.yml todavía usa su propia copia, con otra
-# clave: al llegar este cambio a main, pasarlo también a los componentes.
+# Guarda bajo next el caché del SDK de Android que los PR solo leen.
 on:
   push:
     branches: [next]

@@ -1,0 +1,76 @@
+name: Sembrar cache de Gradle
+
+# Siembra bajo next el caché de Gradle que los PR leen. Los ids de los jobs son los de ci.yml: la clave del caché los incluye.
+# Sin cambios de compilación, el caché expira a los 7 días: correrlo a mano (workflow_dispatch).
+on:
+  push:
+    branches: [next]
+    paths:
+      - "**/*.gradle.kts"
+      - gradle/**
+      - gradle.properties
+      - .github/workflows/sembrar-cache-de-gradle.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sembrar-cache-de-gradle-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Sembrar (lint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: eliasss3990/ci-components/actions/java/preparar@main
+        with: { version: "21" }
+      - uses: eliasss3990/ci-components/actions/gradle/preparar@main
+        with: { guardar: "true" }
+      - uses: eliasss3990/ci-components/actions/android/sdk@main
+        with:
+          paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
+      # el caché se guarda aunque la tarea falle
+      - uses: eliasss3990/ci-components/actions/gradle/ejecutar@main
+        continue-on-error: true
+        with:
+          argumentos: lintDebug --console=plain
+
+  unit-tests:
+    name: Sembrar (pruebas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: eliasss3990/ci-components/actions/java/preparar@main
+        with: { version: "21" }
+      - uses: eliasss3990/ci-components/actions/gradle/preparar@main
+        with: { guardar: "true" }
+      - uses: eliasss3990/ci-components/actions/android/sdk@main
+        with:
+          paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
+      - uses: eliasss3990/ci-components/actions/gradle/ejecutar@main
+        continue-on-error: true
+        with:
+          argumentos: testDebugUnitTest --console=plain
+
+  build-debug:
+    name: Sembrar (APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: eliasss3990/ci-components/actions/java/preparar@main
+        with: { version: "21" }
+      - uses: eliasss3990/ci-components/actions/gradle/preparar@main
+        with: { guardar: "true" }
+      - uses: eliasss3990/ci-components/actions/android/sdk@main
+        with:
+          paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
+      - uses: eliasss3990/ci-components/actions/gradle/ejecutar@main
+        continue-on-error: true
+        with:
+          argumentos: assembleDebug --console=plain

@@ -19,43 +19,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # main solo se actualiza vía PR, y ese PR tiene que venir de "next"
-  # (consolidamos ahí antes de tocar la rama que dispara releases) o de
-  # una rama "hotfix/*" para arreglos urgentes que no pueden esperar el
-  # paso completo por next - a cambio, un hotfix corre su propio lint
-  # (job validate-hotfix) en vez del pipeline completo de next.
+  # A main solo se llega desde next o desde hotfix/*; un hotfix corre solo su lint (validate-hotfix).
   enforce-main-source:
     name: Solo next puede mergear a main
     if: github.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verificar rama de origen del PR
-        # HEAD_REF va por env, no interpolado directo en el script: el
-        # nombre de una rama lo elige quien abre el PR y las reglas de
-        # git permiten backticks/$()/;/&&/etc en un nombre de rama - una
-        # interpolacion directa de "${{ github.head_ref }}" acá adentro
-        # del bloque `run:` es una inyección de shell clásica y real
-        # (cualquiera podría abrir un PR desde una rama con un nombre
-        # armado para ejecutar comandos en el runner). Con env, el valor
-        # llega como texto plano a la shell, no como código.
-        #
-        # Ademas se exige que el PR venga del propio repo (no de un
-        # fork): antes, cualquiera podia nombrar su rama "next" o
-        # "hotfix/algo" y pasar este guard sin ser realmente la rama
-        # next real del proyecto ni una emergencia legitima.
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-        run: |
-          if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
-            echo "::error::main solo acepta Pull Requests desde ramas de este mismo repositorio, no de forks (viene de '$HEAD_REPO')"
-            exit 1
-          fi
-          if [ "$HEAD_REF" != "next" ] && [[ "$HEAD_REF" != hotfix/* ]]; then
-            echo "::error::main solo acepta Pull Requests desde 'next' o desde una rama 'hotfix/*' (esta viene de '$HEAD_REF')"
-            exit 1
-          fi
+      - uses: eliasss3990/ci-components/actions/git/solo-desde-rama@main
+        with:
+          origenes: |
+            next
+            hotfix/*
 
   validate-hotfix:
     name: Validate hotfix
@@ -71,11 +46,11 @@ jobs:
         with:
           paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
       - name: Lint
-        run: ./gradlew lintDebug --console=plain
+        uses: eliasss3990/ci-components/actions/gradle/ejecutar@main
+        with:
+          argumentos: lintDebug --console=plain
 
-  # Un PR que no toca nada de Android (solo el servidor, los documentos...) no necesita lint, pruebas ni APK: los
-  # tres checks igual aparecen, pero como «omitidos» (que cuentan como cumplidos). Ante la duda, corre todo: si
-  # no se puede saber qué archivos cambió, o toca el propio CI, se corre completo.
+  # Sin cambios de Android se omiten lint, pruebas y APK (sus checks quedan como omitidos). Ante cualquier duda corre todo.
   cambios:
     name: Qué cambió
     if: github.base_ref == 'next'
@@ -85,32 +60,19 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      app: ${{ steps.archivos.outputs.app }}
+      app: ${{ steps.cambios.outputs.cambio }}
     steps:
-      - name: Ver si cambió algo de Android
-        id: archivos
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-        run: |
-          if ! archivos=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)'); then
-            echo "No se pudo leer la lista de archivos: se corre todo."
-            echo "app=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ -z "$archivos" ]; then
-            echo "Lista vacía: se corre todo."
-            echo "app=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if grep -qE '^(app/|gradle/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradlew(\.bat)?$|\.github/workflows/ci\.yml$)' <<< "$archivos"; then
-            echo "Cambió algo de Android o del CI: se corre todo."
-            echo "app=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Nada de Android: se omiten lint, pruebas y APK."
-            echo "app=false" >> "$GITHUB_OUTPUT"
-          fi
+      - id: cambios
+        uses: eliasss3990/ci-components/actions/git/cambios@main
+        with:
+          patrones: |
+            ^app/
+            ^gradle/
+            ^build\.gradle\.kts$
+            ^settings\.gradle\.kts$
+            ^gradle\.properties$
+            ^gradlew(\.bat)?$
+            ^\.github/workflows/ci\.yml$
 
   validate:
     name: Validate
@@ -127,7 +89,9 @@ jobs:
         with:
           paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
       - name: Lint
-        run: ./gradlew lintDebug --console=plain
+        uses: eliasss3990/ci-components/actions/gradle/ejecutar@main
+        with:
+          argumentos: lintDebug --console=plain
 
   unit-tests:
     name: Unit tests
@@ -144,7 +108,9 @@ jobs:
         with:
           paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
       - name: Tests unitarios de dominio y UI
-        run: ./gradlew testDebugUnitTest --console=plain
+        uses: eliasss3990/ci-components/actions/gradle/ejecutar@main
+        with:
+          argumentos: testDebugUnitTest --console=plain
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -167,4 +133,6 @@ jobs:
         with:
           paquetes: "platforms;android-37.0 platforms;android-37.1 build-tools;37.0.0"
       - name: Compilar APK debug
-        run: ./gradlew assembleDebug --console=plain
+        uses: eliasss3990/ci-components/actions/gradle/ejecutar@main
+        with:
+          argumentos: assembleDebug --console=plain
